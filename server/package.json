@@ -36,7 +36,10 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testTimeout": 10000
+    "testTimeout": 10000,
+    "setupFiles": [
+      "<rootDir>/tests/setupEnv.js"
+    ]
   },
   "author": "Eya Ezdine <eyaezdine@gmail.com>",
   "license": "ISC"
