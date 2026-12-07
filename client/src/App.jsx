@@ -9,6 +9,8 @@ import Dashboard from './pages/Dashboard';
 import Jobs from './pages/Jobs';
 import Candidates from './pages/Candidates';
 import Applications from './pages/Applications';
+import InterviewAssistant from './pages/InterviewAssistant';
+import CareerAdvisor from './pages/CareerAdvisor';
 
 function App() {
   return (
@@ -26,6 +28,8 @@ function App() {
               <Route path="/jobs" element={<Jobs />} />
               <Route path="/candidates" element={<Candidates />} />
               <Route path="/applications" element={<Applications />} />
+              <Route path="/interview-assistant" element={<InterviewAssistant />} />
+              <Route path="/career-advisor" element={<CareerAdvisor />} />
             </Route>
           </Route>
 

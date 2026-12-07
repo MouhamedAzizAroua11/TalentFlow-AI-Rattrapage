@@ -7,6 +7,8 @@ import {
   GitPullRequest,
   Sparkles,
   Layers,
+  MessagesSquare,
+  Compass,
 } from 'lucide-react';
 
 const navItems = [
@@ -36,7 +38,57 @@ const navItems = [
   },
 ];
 
+const aiNavItems = [
+  {
+    name: 'Interview Assistant',
+    path: '/interview-assistant',
+    icon: MessagesSquare,
+    badge: null,
+  },
+  {
+    name: 'Career Advisor',
+    path: '/career-advisor',
+    icon: Compass,
+    badge: null,
+  },
+];
+
 const Sidebar = () => {
+  const renderNavLink = (item) => {
+    const Icon = item.icon;
+    return (
+      <NavLink
+        key={item.path}
+        to={item.path}
+        className={({ isActive }) =>
+          `group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
+            isActive
+              ? 'bg-brand-50 text-brand-700 shadow-sm font-semibold'
+              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <div className="flex items-center gap-3">
+              <Icon
+                className={`h-5 w-5 transition-colors ${
+                  isActive ? 'text-brand-600' : 'text-slate-400 group-hover:text-slate-600'
+                }`}
+              />
+              <span>{item.name}</span>
+            </div>
+            {item.badge && (
+              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+                {item.badge}
+              </span>
+            )}
+          </>
+        )}
+      </NavLink>
+    );
+  };
+
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white">
       {/* Brand Header */}
@@ -55,45 +107,18 @@ const Sidebar = () => {
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 space-y-1.5 px-4 py-6">
+      <nav className="flex-1 space-y-1.5 px-4 py-6 overflow-y-auto">
         <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           Core Recruitment
         </div>
 
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) =>
-                `group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-brand-50 text-brand-700 shadow-sm font-semibold'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      className={`h-5 w-5 transition-colors ${
-                        isActive ? 'text-brand-600' : 'text-slate-400 group-hover:text-slate-600'
-                      }`}
-                    />
-                    <span>{item.name}</span>
-                  </div>
-                  {item.badge && (
-                    <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
-                      {item.badge}
-                    </span>
-                  )}
-                </>
-              )}
-            </NavLink>
-          );
-        })}
+        {navItems.map((item) => renderNavLink(item))}
+
+        <div className="pt-5 px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          AI Modules
+        </div>
+
+        {aiNavItems.map((item) => renderNavLink(item))}
       </nav>
 
       {/* AI Capabilities Footnote */}
