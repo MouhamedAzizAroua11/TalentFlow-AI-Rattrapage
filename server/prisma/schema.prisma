@@ -74,3 +74,67 @@ model Application {
   @@unique([candidateId, jobId])
   @@map("applications")
 }
+
+// ====================================================
+// AI Interview Assistant (Module individuel - Rattrapage)
+// Nouvelles tables additives. Aucune table existante modifiée.
+// Les clés étrangères sont stockées comme simples scalaires
+// (pas de relation Prisma) afin de ne PAS modifier les modèles
+// Job / User existants.
+// ====================================================
+model InterviewSession {
+  id          String   @id @default(uuid())
+  title       String
+  jobId       String // référence logique vers jobs.id
+  jobTitle    String // instantané du titre de l'offre pour affichage
+  createdById String? // référence logique vers users.id
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions InterviewQuestion[]
+
+  @@map("interview_sessions")
+}
+
+model InterviewQuestion {
+  id                 String   @id @default(uuid())
+  sessionId          String
+  question           String
+  category           String // "Technical" | "Behavioral" | "Situational" | "HR"
+  difficulty         String // "Easy" | "Medium" | "Hard"
+  suggestedAnswer    String
+  evaluationCriteria String
+  relatedSkill       String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("interview_questions")
+}
+
+// ====================================================
+// AI Career Advisor (Module individuel - Rattrapage)
+// Table additive. candidateId / createdById = scalaires (pas de relation),
+// afin de préserver intégralement les modèles Candidate / User.
+// Les résultats IA structurés sont stockés en JSON sérialisé (String),
+// conformément à la convention existante (ex: Job.requiredSkills).
+// ====================================================
+model CareerPlan {
+  id              String   @id @default(uuid())
+  candidateId     String // référence logique vers candidates.id
+  candidateName   String // instantané pour affichage
+  targetRole      String?
+  summary         String
+  strengths       String // JSON array (String)
+  missingSkills   String // JSON array (String)
+  recommendedPaths String // JSON array (String)
+  learningPlan    String // JSON array (String)
+  certifications  String // JSON array (String)
+  recommendedJobs String // JSON array (offres réelles de la base) (String)
+  createdById     String? // référence logique vers users.id
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("career_plans")
+}
