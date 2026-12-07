@@ -145,6 +145,97 @@ const generateSimulatedResponse = (feature, promptText = '') => {
     };
   }
 
+  if (feature === 'interview_assistant_questions') {
+    const jobTitleSelf = (promptText.match(/Title:\s*([^\n\r]+)/i) || [])[1] || jobTitle;
+    const reqSkills = (promptText.match(/Required Skills:\s*([^\n\r]+)/i) || [])[1] || '';
+    const skillList = reqSkills ? reqSkills.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const countMatch = promptText.match(/Generate EXACTLY (\d+) interview questions/i);
+    const count = countMatch ? Math.min(20, Math.max(1, parseInt(countMatch[1], 10))) : 8;
+    const categoriesCycle = ['Technical', 'Behavioral', 'Situational', 'HR'];
+    const diffCycle = ['Easy', 'Medium', 'Hard'];
+
+    const questions = Array.from({ length: count }).map((_, i) => {
+      const skill = skillList[i % (skillList.length || 1)] || 'core engineering';
+      const category = categoriesCycle[i % categoriesCycle.length];
+      const difficulty = diffCycle[i % diffCycle.length];
+      const prompts = {
+        Technical: `For the "${jobTitleSelf}" role, explain in depth how you apply ${skill} in production systems and the trade-offs you manage.`,
+        Behavioral: `Tell us about a time you used ${skill} while collaborating in a team; what was your contribution and the outcome?`,
+        Situational: `Imagine a tight deadline on a "${jobTitleSelf}" project requiring ${skill}. How would you prioritize and deliver?`,
+        HR: `What motivates you to pursue the "${jobTitleSelf}" position, and how does ${skill} fit your career goals?`,
+      };
+      return {
+        question: prompts[category],
+        category,
+        difficulty,
+        suggestedAnswer: `A strong answer shows concrete, measurable experience with ${skill}: context, the specific actions taken, the trade-offs considered, and the quantified impact delivered.`,
+        evaluationCriteria: `Look for: a real example involving ${skill}, structured reasoning (context/action/result), awareness of trade-offs, and measurable outcomes.`,
+        relatedSkill: skill,
+      };
+    });
+
+    return { questions };
+  }
+
+  if (feature === 'career_advice') {
+    const candSkillsRaw = (promptText.match(/Skills:\s*([^\n\r]+)/i) || [])[1] || '';
+    const candSkills = candSkillsRaw
+      ? candSkillsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+      : skills;
+    const expM = promptText.match(/Experience \(years\):\s*(\d+)/i);
+    const exp = expM ? parseInt(expM[1], 10) : expYears;
+    const eduM = promptText.match(/Education Level:\s*([^\n\r]+)/i);
+    const edu = eduM ? eduM[1].trim() : education;
+
+    // Parse the REAL jobs list injected into the prompt (never invent jobs)
+    const jobRegex = /^\s*\d+\.\s*"([^"]+)"\s*\(([^)]*)\)\s*\|\s*Required Skills:\s*([^\n\r]+)/gim;
+    const realJobs = [];
+    let m;
+    while ((m = jobRegex.exec(promptText)) !== null) {
+      realJobs.push({
+        title: m[1].trim(),
+        meta: m[2].trim(),
+        skills: m[3].split(',').map((s) => s.trim()).filter(Boolean),
+      });
+    }
+
+    const candLower = candSkills.map((s) => s.toLowerCase());
+    const jobSkillPool = [];
+    realJobs.forEach((j) => j.skills.forEach((s) => { if (!jobSkillPool.includes(s)) jobSkillPool.push(s); }));
+    const missing = jobSkillPool
+      .filter((s) => !candLower.some((c) => c.includes(s.toLowerCase()) || s.toLowerCase().includes(c)))
+      .slice(0, 5);
+
+    const recommendedJobs = realJobs.slice(0, 3).map((j) => ({
+      jobTitle: j.title,
+      reason: `Your background in ${candSkills.slice(0, 2).join(' and ') || 'software engineering'} aligns with the required skills (${j.skills.slice(0, 3).join(', ')}).`,
+    }));
+
+    const target = realJobs[0] ? realJobs[0].title : (jobTitle || 'Senior Software Engineer');
+
+    return {
+      targetRole: target,
+      summary: `Candidate has ${exp} years of experience with strengths in ${candSkills.slice(0, 3).join(', ') || 'software engineering'}, holding a ${edu}. The profile shows solid technical foundations with clear room to grow toward ${target}.`,
+      strengths: candSkills.slice(0, 4).length ? candSkills.slice(0, 4) : ['Problem solving', 'Software delivery'],
+      missingSkills: missing,
+      recommendedPaths: [
+        { title: `Advance toward ${target}`, reason: 'Directly matches the strongest skill overlap with the current open roles.' },
+        { title: 'Broaden full-stack and cloud exposure', reason: 'Increases versatility and market value across the available positions.' },
+      ],
+      learningPlan: [
+        { step: '1', topic: missing[0] || 'Advanced system architecture', description: `Build practical projects to master ${missing[0] || 'scalable system design'}.` },
+        { step: '2', topic: missing[1] || 'Cloud & DevOps', description: `Get hands-on with ${missing[1] || 'CI/CD pipelines and cloud deployment'}.` },
+        { step: '3', topic: 'Interview readiness', description: 'Prepare behavioral and system design interview narratives grounded in real impact.' },
+      ],
+      certifications: [
+        'AWS Certified Developer – Amazon Web Services',
+        'Professional Scrum Master I (PSM I)',
+        'Docker Certified Associate',
+      ],
+      recommendedJobs,
+    };
+  }
+
   throw new Error(`Unknown feature for simulation: ${feature}`);
 };
 
@@ -157,6 +248,7 @@ const generateSimulatedResponse = (feature, promptText = '') => {
  * @param {import('zod').ZodSchema} params.outputSchema
  * @param {string} params.featureName
  * @param {number} [params.temperature=0.2]
+ * @param {number} [params.maxTokens=1000]
  * @returns {Promise<any>} Validated JSON response object
  */
 const executeClaudeCompletion = async ({
@@ -165,6 +257,7 @@ const executeClaudeCompletion = async ({
   outputSchema,
   featureName,
   temperature = 0.2,
+  maxTokens = 1000,
 }) => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
@@ -200,7 +293,7 @@ const executeClaudeCompletion = async ({
       const response = await client.messages.create(
         {
           model: modelName,
-          max_tokens: 1000,
+          max_tokens: maxTokens,
           temperature,
           system: systemPrompt,
           messages: [{ role: 'user', content: userContent }],
