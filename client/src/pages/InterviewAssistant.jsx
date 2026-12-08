@@ -410,7 +410,7 @@ const InterviewAssistant = () => {
               <Loader2 className="h-10 w-10 animate-spin text-brand-600" />
               <h4 className="mt-4 text-sm font-bold text-slate-800">Generating interview questions...</h4>
               <p className="mt-1 text-xs text-slate-500 max-w-sm">
-                Querying Claude AI with versioned prompt templates and strict Zod validation (Rule R2).
+                Querying Groq AI with versioned prompt templates and strict Zod validation (Rule R2).
               </p>
             </div>
           )}

@@ -10,16 +10,19 @@ const checkEnvironment = () => {
   console.log('TalentFlow Backend Service Initialization');
   console.log('----------------------------------------------------');
 
-  if (!process.env.JWT_SECRET) {
-    console.warn('[SECURITY WARNING] JWT_SECRET is not set. Using default fallback. Set this in production!');
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    console.error('[FATAL] JWT_SECRET is not set or shorter than 32 characters. Refusing to start.');
+    console.error('        Set a strong JWT_SECRET (>= 32 characters) in server/.env.');
+    process.exit(1);
   }
+  console.log('[SECURITY] JWT_SECRET detected.');
 
-  // Rule R3: Detect Anthropic API Key presence at startup with clear messaging
-  if (!process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY === 'your_anthropic_api_key_here') {
-    console.warn('[AI WARNING] ANTHROPIC_API_KEY is not configured in .env.');
+  // Rule R3: Detect Groq API Key presence at startup with clear messaging
+  if (!process.env.GROQ_API_KEY || process.env.GROQ_API_KEY === 'your_groq_api_key_here') {
+    console.warn('[AI WARNING] GROQ_API_KEY is not configured in .env.');
     console.warn('[AI WARNING] AI features will operate in simulated or disabled mode until a valid key is provided.');
   } else {
-    console.log(`[AI INFO] Anthropic API Key detected. Configured model: ${process.env.AI_MODEL || 'claude-3-5-sonnet-20241022'}`);
+    console.log(`[AI INFO] Groq API Key detected. Provider: ${process.env.AI_PROVIDER || 'groq'}. Configured model: ${process.env.AI_MODEL || 'openai/gpt-oss-120b'}`);
   }
 };
 

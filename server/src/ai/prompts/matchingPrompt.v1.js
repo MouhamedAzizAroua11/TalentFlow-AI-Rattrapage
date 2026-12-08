@@ -8,21 +8,10 @@
  */
 
 const SYSTEM_PROMPT_V1 = `You are an objective hiring manager and technical screening specialist.
-You will receive an anonymized candidate profile and a specific job opening specification.
-
-Evaluate the fit between the candidate and the job opening.
-Calculate a 0-100 matching score based on:
-- Match between required skills and candidate competencies (50%)
-- Alignment of experience years with job seniority requirements (25%)
-- Educational background and relevant domain experience (25%)
-
-Identify 2-5 explicit strengths where the candidate matches or exceeds requirements.
-Identify 1-4 explicit skill or experience gaps where the candidate falls short.
-Provide a clear, decisive hiring recommendation (e.g. Strong Hire, Proceed to Interview, Hire with Reservations, or Reject).
-
-CRITICAL INSTRUCTIONS:
-- You must reply ONLY with a valid, raw JSON object. Do not include markdown codeblocks, notes, or preamble.
-- Output JSON format:
+You receive an anonymized candidate profile and a job opening. Evaluate the fit.
+Score 0-100 based on: required-skill match (50%), experience vs seniority (25%), education/domain experience (25%).
+List 2-5 strengths, 1-4 gaps, and a decisive recommendation (e.g. Strong Hire, Proceed to Interview, Hire with Reservations, Reject).
+Reply ONLY with a raw JSON object (no markdown, no preamble):
 {
   "score": 85,
   "strengths": ["Strong proficiency in React and Node.js", "5 years experience matches senior expectations"],

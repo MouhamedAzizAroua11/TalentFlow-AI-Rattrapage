@@ -20,7 +20,7 @@ const authenticateToken = async (req, res, next) => {
   try {
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_min_32_characters'
+      process.env.JWT_SECRET
     );
 
     // Verify user still exists in database

@@ -9,7 +9,7 @@
  * ====================================================
  */
 const prisma = require('../utils/prisma');
-const { executeClaudeCompletion } = require('../ai/claudeClient');
+const { executeGroqCompletion } = require('../ai/groqClient');
 const interviewAssistantPromptV1 = require('../ai/prompts/interviewAssistantPrompt.v1');
 const {
   interviewAssistantResponseSchema,
@@ -82,7 +82,7 @@ const generateQuestions = async (req, res, next) => {
       experienceLevel: experienceLevel || 'Not specified',
     });
 
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: interviewAssistantPromptV1.systemPrompt,
       userPrompt,
       outputSchema: interviewAssistantResponseSchema,
@@ -209,7 +209,7 @@ const generateMoreQuestions = async (req, res, next) => {
       excludeQuestions: session.questions.map((q) => q.question),
     });
 
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: interviewAssistantPromptV1.systemPrompt,
       userPrompt,
       outputSchema: interviewAssistantResponseSchema,
@@ -296,7 +296,7 @@ const regenerateQuestion = async (req, res, next) => {
       excludeQuestions: session.questions.filter((q) => q.id !== question.id).map((q) => q.question),
     });
 
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: interviewAssistantPromptV1.systemPrompt,
       userPrompt,
       outputSchema: interviewAssistantResponseSchema,

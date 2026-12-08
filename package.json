@@ -19,6 +19,7 @@
     "test:client": "npm run test --workspace=client"
   },
   "devDependencies": {
+    "@babel/types": "^7.29.8",
     "prettier": "^3.2.5"
   },
   "engines": {

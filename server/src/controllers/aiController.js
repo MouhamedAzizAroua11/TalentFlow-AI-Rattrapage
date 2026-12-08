@@ -1,6 +1,6 @@
 const prisma = require('../utils/prisma');
 const { anonymizeCandidate } = require('../ai/anonymize');
-const { executeClaudeCompletion } = require('../ai/claudeClient');
+const { executeGroqCompletion } = require('../ai/groqClient');
 const {
   candidateSummarySchema,
   jobMatchSchema,
@@ -44,7 +44,7 @@ const generateCandidateSummary = async (req, res, next) => {
     const userPrompt = summaryPromptV1.buildUserPrompt(anonymized);
 
     // Rules R2 & R3: Execute with 15s timeout, validation, and retry
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: summaryPromptV1.systemPrompt,
       userPrompt,
       outputSchema: candidateSummarySchema,
@@ -103,7 +103,7 @@ const matchCandidateToJob = async (req, res, next) => {
     const userPrompt = matchingPromptV1.buildUserPrompt(anonymized, job);
 
     // Rules R2 & R3: Execute with validation and timeout
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: matchingPromptV1.systemPrompt,
       userPrompt,
       outputSchema: jobMatchSchema,
@@ -171,7 +171,7 @@ const generateInterviewQuestions = async (req, res, next) => {
     const userPrompt = interviewPromptV1.buildUserPrompt(anonymized, job, notes);
 
     // Rules R2 & R3: Execute with validation and timeout
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: interviewPromptV1.systemPrompt,
       userPrompt,
       outputSchema: interviewQuestionsSchema,

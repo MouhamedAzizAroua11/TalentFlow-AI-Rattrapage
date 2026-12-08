@@ -97,7 +97,7 @@ const Dashboard = () => {
             Welcome back, {user?.name}! 👋
           </h1>
           <p className="mt-2 text-sm text-slate-300 leading-relaxed">
-            Monitor recruitment pipeline throughput, candidate submissions, and trigger privacy-preserving Claude AI assessments.
+            Monitor recruitment pipeline throughput, candidate submissions, and trigger privacy-preserving Groq AI assessments.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">

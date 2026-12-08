@@ -101,7 +101,7 @@ const AiMatchModal = ({ isOpen, onClose, candidate, job }) => {
               Evaluating Candidate Fit...
             </h4>
             <p className="mt-1 text-xs text-slate-500 max-w-sm">
-              Anonymizing candidate data, cross-referencing skills against job requirements, and prompting Claude AI.
+              Anonymizing candidate data, cross-referencing skills against job requirements, and prompting Groq AI.
             </p>
           </div>
         )}
@@ -241,7 +241,7 @@ const AiMatchModal = ({ isOpen, onClose, candidate, job }) => {
                     </div>
 
                     <div>
-                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Claude LLM:</p>
+                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Groq LLM:</p>
                       <pre className="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-800 overflow-x-auto">
                         {JSON.stringify(
                           {

@@ -125,7 +125,7 @@ const Sidebar = () => {
       <div className="p-4 m-4 rounded-xl bg-gradient-to-br from-indigo-50 to-brand-50 border border-brand-100">
         <div className="flex items-center gap-2 text-xs font-semibold text-brand-800">
           <Sparkles className="h-4 w-4 text-brand-600" />
-          <span>Claude AI Enabled</span>
+          <span>Groq AI Enabled</span>
         </div>
         <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">
           PII anonymization (R1) & strict Zod validation (R2) enforced on all models.

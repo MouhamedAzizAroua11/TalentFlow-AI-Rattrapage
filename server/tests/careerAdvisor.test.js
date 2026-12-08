@@ -97,11 +97,15 @@ Front-end developer with 3 years of experience in React and Redux.`,
       expect(res.body.anonymizedDataSent.anonymizedCvText).not.toContain(CAND_EMAIL);
       expect(res.body).toHaveProperty('anonymizationAudit');
 
-      // Offres RÉELLES de la base uniquement (jamais inventées)
+      // Offres RÉELLES de la base uniquement (jamais inventées).
+      // On vérifie que chaque offre renvoyée existe bien en base (le module
+      // sélectionne parmi TOUTES les offres OPEN, y compris les données seedées).
       expect(Array.isArray(res.body.matchingJobs)).toBe(true);
       expect(res.body.matchingJobs.length).toBeGreaterThan(0);
+      const allDbJobs = await prisma.job.findMany({ select: { id: true } });
+      const allDbJobIds = allDbJobs.map((j) => j.id);
       res.body.matchingJobs.forEach((job) => {
-        expect(createdJobIds).toContain(job.id);
+        expect(allDbJobIds).toContain(job.id);
       });
     });
 

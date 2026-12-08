@@ -14,7 +14,6 @@
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gi;
 const PHONE_REGEX = /(\+?\d{1,4}[-.\s]?)?(\(?\d{2,4}\)?[-.\s]?)?\d{3,4}[-.\s]?\d{3,4}/g;
 const ADDRESS_REGEX = /\b(\d{1,5}\s+[a-zA-Z0-9\s,.-]+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Rue|Avenue|Impasse))\b/gi;
-const POSTAL_CODE_REGEX = /\b\d{4,5}\b/g;
 
 /**
  * Anonymizes candidate text by replacing identified PII patterns with safe tokens.

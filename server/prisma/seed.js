@@ -1,402 +1,290 @@
+/**
+ * ====================================================
+ * TalentFlow Database Seeding (IDEMPOTENT & ADDITIF)
+ * server/prisma/seed.js
+ *
+ * ⚠️  Ce seed est RÉEXÉCUTABLE SANS DOUBLONS et NE SUPPRIME AUCUNE DONNÉE.
+ *     - Aucun `deleteMany` : les enregistrements existants sont préservés.
+ *     - Utilisateurs : les comptes existants ne sont jamais modifiés
+ *       (mot de passe inclus) ; seuls les comptes de démo manquants sont créés.
+ *     - Offres (10), candidats (20) et candidatures (30) sont créés s'ils
+ *       n'existent pas déjà (déduplication par titre / email / paire unique).
+ *
+ *     Peut donc être relancé autant de fois que nécessaire sans effet de bord.
+ * ====================================================
+ */
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
-const { faker } = require('@faker-js/faker');
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log('🌱 Starting TalentFlow database seeding with Faker...');
+// ------------------------------------------------------------------
+// 1. Utilisateurs de démonstration (ADMIN + RECRUITER)
+//    Créés uniquement s'ils n'existent pas. Mots de passe jamais modifiés.
+// ------------------------------------------------------------------
+const DEMO_USERS = [
+  {
+    name: 'Eya Ezdine',
+    email: 'admin@talentflow.com',
+    password: 'admin123',
+    role: 'ADMIN',
+  },
+  {
+    name: 'Alex Mercer',
+    email: 'recruiter@talentflow.com',
+    password: 'recruiter123',
+    role: 'RECRUITER',
+  },
+];
 
-  // Clear existing records
-  await prisma.application.deleteMany();
-  await prisma.candidate.deleteMany();
-  await prisma.job.deleteMany();
-  await prisma.user.deleteMany();
+// ------------------------------------------------------------------
+// 2. Les 10 offres d'emploi demandées
+// ------------------------------------------------------------------
+const JOB_DEFS = [
+  {
+    title: 'Full Stack Developer',
+    department: 'Engineering',
+    location: 'Remote',
+    requiredSkills: 'JavaScript, React, Node.js, Express, SQL, REST APIs',
+    status: 'OPEN',
+    description:
+      'Join our product team as a Full Stack Developer to design, build and ship end-to-end web features. You will work across the React front-end and the Node.js/Express back-end, modelling data in a relational database and exposing clean REST APIs used by thousands of users.',
+  },
+  {
+    title: 'Angular Developer',
+    department: 'Engineering',
+    location: 'Hybrid (Tunis)',
+    requiredSkills: 'Angular, TypeScript, RxJS, HTML, CSS, REST APIs',
+    status: 'OPEN',
+    description:
+      'We are hiring an Angular Developer to craft rich, responsive single-page applications. You will build reusable components, manage complex application state with RxJS, and integrate secure REST APIs while collaborating closely with UX designers.',
+  },
+  {
+    title: 'Java Spring Boot Developer',
+    department: 'Engineering',
+    location: 'On-site (Paris)',
+    requiredSkills: 'Java, Spring Boot, Hibernate, MySQL, REST APIs, Docker',
+    status: 'OPEN',
+    description:
+      'As a Java Spring Boot Developer you will design robust microservices and business APIs. You will model domain entities with Hibernate, optimise MySQL queries, and package services with Docker for reliable deployments.',
+  },
+  {
+    title: 'React Developer',
+    department: 'Engineering',
+    location: 'Remote',
+    requiredSkills: 'React, TypeScript, Tailwind CSS, Vite, Redux, Jest',
+    status: 'OPEN',
+    description:
+      'We are looking for a React Developer passionate about performance and clean UI architecture. You will build modular component libraries with Tailwind CSS, optimize rendering, and write reliable unit tests.',
+  },
+  {
+    title: 'DevOps Engineer',
+    department: 'Infrastructure',
+    location: 'Remote',
+    requiredSkills: 'AWS, Kubernetes, Terraform, Docker, CI/CD, Linux',
+    status: 'OPEN',
+    description:
+      'Drive our cloud platform as a DevOps Engineer. You will automate CI/CD pipelines, manage Kubernetes clusters on AWS, codify infrastructure with Terraform, and ensure high availability and rapid recovery.',
+  },
+  {
+    title: 'Data Analyst',
+    department: 'Data',
+    location: 'Remote',
+    requiredSkills: 'SQL, Python, Power BI, Excel, Statistics, ETL',
+    status: 'OPEN',
+    description:
+      'As a Data Analyst you will transform raw data into actionable insights. You will write advanced SQL, build dashboards in Power BI, automate ETL jobs with Python and communicate findings to business stakeholders.',
+  },
+  {
+    title: 'UI/UX Designer',
+    department: 'Design',
+    location: 'Hybrid (London)',
+    requiredSkills: 'Figma, User Research, Design Systems, Prototyping, UI/UX Design',
+    status: 'OPEN',
+    description:
+      'We are seeking a UI/UX Designer to shape intuitive experiences for our recruitment platform. You will run user research, build design systems in Figma and deliver high-fidelity prototypes ready for engineering.',
+  },
+  {
+    title: 'Mobile Flutter Developer',
+    department: 'Engineering',
+    location: 'Remote',
+    requiredSkills: 'Flutter, Dart, REST APIs, State Management, Firebase',
+    status: 'OPEN',
+    description:
+      'Build delightful cross-platform mobile apps as a Flutter Developer. You will architect reusable widgets in Dart, integrate REST APIs, manage application state and ship to both iOS and Android stores.',
+  },
+  {
+    title: 'Cybersecurity Engineer',
+    department: 'Security',
+    location: 'On-site (Berlin)',
+    requiredSkills: 'Penetration Testing, SIEM, ISO 27001, Network Security, Linux',
+    status: 'OPEN',
+    description:
+      'Protect our systems as a Cybersecurity Engineer. You will perform penetration tests, monitor threats through SIEM tooling, enforce ISO 27001 practices and harden both cloud and on-premise infrastructure.',
+  },
+  {
+    title: 'Software Tester',
+    department: 'Quality Assurance',
+    location: 'Remote',
+    requiredSkills: 'Selenium, Cypress, JUnit, Test Automation, SQL',
+    status: 'OPEN',
+    description:
+      'Ensure the quality of our releases as a Software Tester. You will design test plans, automate end-to-end scenarios with Cypress and Selenium, and collaborate with developers to prevent regressions.',
+  },
+];
 
-  console.log('🧹 Purged existing database tables.');
+// ------------------------------------------------------------------
+// 3. Les 20 candidats
+//    Emails uniques et stables (déduplication).
+// ------------------------------------------------------------------
+const CANDIDATE_DEFS = [
+  { name: 'Sarah Connor', email: 'sarah.connor@talentflow-demo.dev', phone: '+1-555-0144', experienceYears: 7, skills: 'React, Node.js, TypeScript, PostgreSQL, Docker, GraphQL', educationLevel: "Master's Degree", role: 'Senior Full Stack Engineer', city: 'San Francisco, USA' },
+  { name: 'David Kim', email: 'david.kim@talentflow-demo.dev', phone: '+1-555-0288', experienceYears: 5, skills: 'AWS, Kubernetes, Terraform, Docker, CI/CD, Linux', educationLevel: "Bachelor's Degree", role: 'Cloud & DevOps Engineer', city: 'Seattle, USA' },
+  { name: 'Elena Rostova', email: 'elena.rostova@talentflow-demo.dev', phone: '+44-20-7946-0192', experienceYears: 6, skills: 'Figma, UI/UX Design, Design Systems, User Research, Prototyping', educationLevel: "Master's Degree", role: 'Principal Product Designer', city: 'London, UK' },
+  { name: 'Marcus Vance', email: 'marcus.vance@talentflow-demo.dev', phone: '+1-555-0391', experienceYears: 9, skills: 'Java, Spring Boot, Hibernate, PostgreSQL, Redis, Microservices', educationLevel: "Master's Degree", role: 'Backend Architect', city: 'Sacramento, USA' },
+  { name: 'Chloe Dubois', email: 'chloe.dubois@talentflow-demo.dev', phone: '+33-1-42-68-55-00', experienceYears: 4, skills: 'React, Vite, Tailwind CSS, TypeScript, Redux, Jest', educationLevel: "Master's Degree", role: 'Front-End Developer', city: 'Paris, France' },
+  { name: 'Tariq Al-Mansoor', email: 'tariq.mansoor@talentflow-demo.dev', phone: '+971-4-312-8899', experienceYears: 5, skills: 'Python, SQL, Power BI, Statistics, ETL, Pandas', educationLevel: 'PhD', role: 'Data Analyst & AI Researcher', city: 'Dubai, UAE' },
+  { name: 'Amina Ben Salah', email: 'amina.bensalah@talentflow-demo.dev', phone: '+216-71-234-567', experienceYears: 3, skills: 'Angular, TypeScript, RxJS, HTML, CSS, REST APIs', educationLevel: "Master's Degree", role: 'Front-End Angular Developer', city: 'Tunis, Tunisia' },
+  { name: 'Youssef Trabelsi', email: 'youssef.trabelsi@talentflow-demo.dev', phone: '+216-70-111-222', experienceYears: 6, skills: 'Java, Spring Boot, MySQL, Hibernate, Docker, REST APIs', educationLevel: "Engineering Diploma", role: 'Java Backend Engineer', city: 'Sousse, Tunisia' },
+  { name: 'Lina Haddad', email: 'lina.haddad@talentflow-demo.dev', phone: '+961-1-345-678', experienceYears: 4, skills: 'Flutter, Dart, Firebase, REST APIs, State Management', educationLevel: "Bachelor's Degree", role: 'Mobile Flutter Developer', city: 'Beirut, Lebanon' },
+  { name: 'Omar Cherif', email: 'omar.cherif@talentflow-demo.dev', phone: '+212-5-22-33-44', experienceYears: 8, skills: 'Penetration Testing, SIEM, ISO 27001, Linux, Network Security', educationLevel: "Master's Degree", role: 'Cybersecurity Engineer', city: 'Casablanca, Morocco' },
+  { name: 'Sofia Moretti', email: 'sofia.moretti@talentflow-demo.dev', phone: '+39-06-1234-5678', experienceYears: 5, skills: 'Selenium, Cypress, JUnit, Test Automation, SQL', educationLevel: "Bachelor's Degree", role: 'QA Automation Engineer', city: 'Rome, Italy' },
+  { name: 'Karim Bouazizi', email: 'karim.bouazizi@talentflow-demo.dev', phone: '+216-73-987-654', experienceYears: 2, skills: 'JavaScript, React, Node.js, Express, MongoDB, Git', educationLevel: "Bachelor's Degree", role: 'Full Stack Developer', city: 'Sfax, Tunisia' },
+  { name: 'Hannah Weber', email: 'hannah.weber@talentflow-demo.dev', phone: '+49-30-1234-5678', experienceYears: 7, skills: 'AWS, Kubernetes, Terraform, Docker, CI/CD, Prometheus', educationLevel: "Master's Degree", role: 'Senior DevOps Engineer', city: 'Berlin, Germany' },
+  { name: 'Diego Fernandez', email: 'diego.fernandez@talentflow-demo.dev', phone: '+34-91-123-4567', experienceYears: 3, skills: 'Python, SQL, Power BI, Excel, ETL, Tableau', educationLevel: "Bachelor's Degree", role: 'Data Analyst', city: 'Madrid, Spain' },
+  { name: 'Priya Nair', email: 'priya.nair@talentflow-demo.dev', phone: '+91-22-1234-5678', experienceYears: 6, skills: 'React, Next.js, TypeScript, Tailwind CSS, GraphQL', educationLevel: "Master's Degree", role: 'Senior React Developer', city: 'Mumbai, India' },
+  { name: 'Lucas Martin', email: 'lucas.martin@talentflow-demo.dev', phone: '+33-4-91-22-33-44', experienceYears: 5, skills: 'Figma, UI/UX Design, Wireframing, Prototyping, User Research', educationLevel: "Master's Degree", role: 'UI/UX Designer', city: 'Lyon, France' },
+  { name: 'Nour El Houda', email: 'nour.elhouda@talentflow-demo.dev', phone: '+216-71-555-777', experienceYears: 4, skills: 'Flutter, Dart, Firebase, Kotlin, REST APIs', educationLevel: "Engineering Diploma", role: 'Mobile Engineer', city: 'Tunis, Tunisia' },
+  { name: 'Adam Smith', email: 'adam.smith@talentflow-demo.dev', phone: '+1-202-555-0175', experienceYears: 10, skills: 'Java, Spring Boot, Microservices, Kafka, PostgreSQL, AWS', educationLevel: 'PhD', role: 'Principal Java Engineer', city: 'Washington, USA' },
+  { name: 'Fatma Gharbi', email: 'fatma.gharbi@talentflow-demo.dev', phone: '+216-74-333-999', experienceYears: 2, skills: 'Angular, TypeScript, HTML, CSS, RxJS, Git', educationLevel: "Bachelor's Degree", role: 'Junior Angular Developer', city: 'Tunis, Tunisia' },
+  { name: 'Mehdi Khelifi', email: 'mehdi.khelifi@talentflow-demo.dev', phone: '+216-75-444-888', experienceYears: 3, skills: 'Selenium, Cypress, Test Automation, SQL, JUnit', educationLevel: "Bachelor's Degree", role: 'Software Tester', city: 'Monastir, Tunisia' },
+];
 
-  // 1. Seed Demo Users
-  const adminPasswordHash = await bcrypt.hash('admin123', 10);
-  const recruiterPasswordHash = await bcrypt.hash('recruiter123', 10);
+const APPLICATION_STATUSES = ['NEW', 'SCREENING', 'INTERVIEW', 'OFFER', 'REJECTED'];
 
-  const adminUser = await prisma.user.create({
-    data: {
-      name: 'Eya Ezdine',
-      email: 'admin@talentflow.com',
-      password: adminPasswordHash,
-      role: 'ADMIN',
-    },
-  });
+const STATUS_NOTES = {
+  NEW: 'Inbound application received via the careers portal. Resume uploaded.',
+  SCREENING: 'Passed the initial recruiter screening call; salary expectations verified.',
+  INTERVIEW: 'Technical interview completed with a strong system design score.',
+  OFFER: 'Formal job offer extended; awaiting candidate sign-off.',
+  REJECTED: 'Profile does not match the seniority band for this role.',
+};
 
-  const recruiterUser = await prisma.user.create({
-    data: {
-      name: 'Alex Mercer',
-      email: 'recruiter@talentflow.com',
-      password: recruiterPasswordHash,
-      role: 'RECRUITER',
-    },
-  });
-
-  console.log(`👤 Created Demo Accounts:`);
-  console.log(`   Admin:     admin@talentflow.com / admin123 (Role: ADMIN)`);
-  console.log(`   Recruiter: recruiter@talentflow.com / recruiter123 (Role: RECRUITER)`);
-
-  // 2. Seed Realistic Job Offers
-  const jobDefinitions = [
-    {
-      title: 'Senior Full-Stack Engineer',
-      department: 'Engineering',
-      location: 'Remote (Europe/US)',
-      description:
-        'Lead the architectural design and implementation of modern full-stack web applications. Collaborate with product managers and UX designers to build resilient RESTful APIs, high-throughput backend services, and modular React interfaces.',
-      requiredSkills: 'React, Node.js, TypeScript, PostgreSQL, Docker, REST APIs',
-      status: 'OPEN',
-    },
-    {
-      title: 'Lead Front-End Architect',
-      department: 'Engineering',
-      location: 'Hybrid (Paris / Remote)',
-      description:
-        'Direct front-end engineering strategy and component libraries across web platforms. Champion responsive design, accessibility standards (WCAG 2.1), state optimization, and design system integration with Tailwind CSS.',
-      requiredSkills: 'React, Vite, Tailwind CSS, TypeScript, Next.js, Webpack',
-      status: 'OPEN',
-    },
-    {
-      title: 'Cloud Infrastructure & DevOps Engineer',
-      department: 'Infrastructure',
-      location: 'Remote (Worldwide)',
-      description:
-        'Design, automate, and scale secure cloud infrastructure. Build zero-downtime CI/CD deployment pipelines, manage containerized microservices on Kubernetes, and enforce infrastructure-as-code best practices using Terraform and AWS.',
-      requiredSkills: 'AWS, Kubernetes, Terraform, Docker, CI/CD, Linux, Bash',
-      status: 'OPEN',
-    },
-    {
-      title: 'Backend Systems Engineer',
-      department: 'Engineering',
-      location: 'On-site (London)',
-      description:
-        'Engineer high-performance server-side services and real-time event-driven pipelines. Optimize relational database schemas, write distributed background jobs, and ensure strict 99.99% service availability.',
-      requiredSkills: 'Node.js, Go, PostgreSQL, Redis, Microservices, Prisma',
-      status: 'OPEN',
-    },
-    {
-      title: 'Senior Product Designer (UI/UX)',
-      department: 'Design',
-      location: 'Remote (Europe)',
-      description:
-        'Transform complex enterprise workflows into intuitive, beautiful human experiences. Lead discovery workshops, produce interactive high-fidelity Figma prototypes, and work closely with front-end developers to ensure pixel-perfect delivery.',
-      requiredSkills: 'Figma, UI/UX Design, User Research, Design Systems, Prototyping',
-      status: 'OPEN',
-    },
-    {
-      title: 'Data Platform Engineer',
-      department: 'Data',
-      location: 'Remote (North America)',
-      description:
-        'Build scalable data ingestion pipelines, analytical data warehouses, and automated ETL workflows to power real-time business intelligence and predictive ML models.',
-      requiredSkills: 'Python, SQL, Apache Spark, Snowflake, ETL, Airflow',
-      status: 'OPEN',
-    },
-    {
-      title: 'AI / LLM Solutions Engineer',
-      department: 'AI Research',
-      location: 'Remote (Worldwide)',
-      description:
-        'Integrate state-of-the-art Large Language Models into enterprise software. Craft structured prompt pipelines, build retrieval-augmented generation (RAG) modules, and enforce strict PII scrubbing and output schema validation.',
-      requiredSkills: 'Python, Claude API, OpenAI, Prompt Engineering, LangChain, Zod',
-      status: 'OPEN',
-    },
-  ];
-
-  const createdJobs = [];
-  for (const jobData of jobDefinitions) {
-    const job = await prisma.job.create({ data: jobData });
-    createdJobs.push(job);
-  }
-  console.log(`💼 Seeded ${createdJobs.length} realistic Job Requisitions.`);
-
-  // 3. Seed Realistic Candidates with rich CV text containing raw contact PII
-  const candidateProfiles = [
-    {
-      name: 'Sarah Connor',
-      email: 'sarah.connor@cyberdyne.io',
-      phone: '+1-555-0144',
-      experienceYears: 7,
-      skills: 'React, Node.js, TypeScript, PostgreSQL, Docker, GraphQL',
-      educationLevel: "Master's Degree",
-      cvText: `Sarah Connor
-Address: 1044 Tech Boulevard, San Francisco, CA 94107
-Email: sarah.connor@cyberdyne.io | Phone: +1-555-0144
-LinkedIn: linkedin.com/in/sarah-connor-fullstack
+// Construit un texte de CV réaliste à partir des données du candidat.
+const buildCvText = (c) => `${c.name}
+Address: ${c.city}
+Email: ${c.email} | Phone: ${c.phone}
 
 PROFESSIONAL SUMMARY:
-Senior Full Stack Engineer with 7 years of hands-on experience building scalable SaaS web platforms. Proficient in architecting performant Node.js microservices and building clean, responsive React user interfaces with TypeScript.
-
-EXPERIENCE:
-Lead Engineer at Apex Cloud Systems (2021 - Present)
-- Architected RESTful microservices processing 12M monthly requests using Node.js and PostgreSQL.
-- Led front-end migration to React and Tailwind CSS, reducing initial page load time by 42%.
-- Integrated automated CI/CD deployment pipelines using GitHub Actions and Docker.
-
-Full Stack Developer at Horizon Interactive (2019 - 2021)
-- Developed customer-facing dashboards using React, Redux, and Express.
-- Designed database migrations and optimized SQL query execution with Prisma ORM.
-
-EDUCATION:
-M.S. in Computer Science - University of California, Berkeley (2019)
-B.S. in Software Engineering - San Jose State University (2017)`,
-    },
-    {
-      name: 'David Kim',
-      email: 'david.kim.eng@cloudforge.net',
-      phone: '+1-555-0288',
-      experienceYears: 5,
-      skills: 'AWS, Kubernetes, Terraform, Docker, CI/CD, Python, Linux',
-      educationLevel: "Bachelor's Degree",
-      cvText: `David Kim
-Address: 820 Pine Street, Seattle, WA 98101
-Email: david.kim.eng@cloudforge.net | Phone: +1-555-0288
-
-SUMMARY:
-DevOps & Cloud Systems Engineer with 5 years of production experience managing multi-region Kubernetes clusters on AWS. Passionate about GitOps, zero-trust infrastructure, and automated testing.
-
-EXPERIENCE:
-Senior Cloud Engineer at SkyNet Global (2022 - Present)
-- Deployed production EKS clusters spanning 4 global regions using Terraform and Helm.
-- Implemented automated rollback mechanisms and zero-downtime blue/green deployments.
-
-Infrastructure Specialist at CloudScale Labs (2020 - 2022)
-- Managed AWS IAM policies, VPC peerings, and centralized Prometheus/Grafana monitoring.
-
-EDUCATION:
-B.S. in Computer Systems & Networking - University of Washington (2020)`,
-    },
-    {
-      name: 'Elena Rostova',
-      email: 'elena.rostova@designcraft.co',
-      phone: '+44-20-7946-0192',
-      experienceYears: 6,
-      skills: 'Figma, UI/UX Design, Design Systems, User Research, Prototyping',
-      educationLevel: "Master's Degree",
-      cvText: `Elena Rostova
-Address: 45 Kensington High St, London, W8 5ED, United Kingdom
-Email: elena.rostova@designcraft.co | Phone: +44-20-7946-0192
-
-SUMMARY:
-Product Designer with 6 years of experience leading UX/UI design for complex B2B desktop and mobile enterprise applications. Expert in Figma component variants and design token systems.
-
-EXPERIENCE:
-Principal UI/UX Designer at FinTech Dynamics (2021 - Present)
-- Designed complete design system used across 6 web applications and 40+ engineering teams.
-- Conducted 80+ qualitative user research sessions to optimize checkout conversion by 28%.
-
-EDUCATION:
-M.A. in Interaction Design - Royal College of Art, London (2020)`,
-    },
-    {
-      name: 'Marcus Aurelius Vance',
-      email: 'marcus.vance@databridge.org',
-      phone: '+1-555-0391',
-      experienceYears: 9,
-      skills: 'Node.js, Go, PostgreSQL, Redis, Microservices, Docker, Kafka',
-      educationLevel: "Master's Degree",
-      cvText: `Marcus Aurelius Vance
-Address: 300 Capitol Mall, Sacramento, CA 95814
-Email: marcus.vance@databridge.org | Phone: +1-555-0391
-
-SUMMARY:
-Principal Backend Architect with 9 years of experience engineering resilient distributed systems in Go and Node.js. Deep domain knowledge in concurrency models, distributed transactions, and database indexing.
-
-EXPERIENCE:
-Staff Backend Engineer at Vector Data (2020 - Present)
-- Architected distributed message broker using Apache Kafka and Go, handling 50k events/sec.
-- Mentored 12 mid-level backend developers on API security and clean architecture patterns.
-
-EDUCATION:
-M.S. in Distributed Computing - Stanford University (2017)`,
-    },
-    {
-      name: 'Chloe Dubois',
-      email: 'chloe.dubois@technext.fr',
-      phone: '+33-1-42-68-55-00',
-      experienceYears: 4,
-      skills: 'React, Vite, Tailwind CSS, TypeScript, Next.js, Redux',
-      educationLevel: "Master's Degree",
-      cvText: `Chloe Dubois
-Address: 18 Rue de la Paix, 75002 Paris, France
-Email: chloe.dubois@technext.fr | Phone: +33-1-42-68-55-00
-
-SUMMARY:
-Front-End Developer specializing in high-performance React single-page applications. Obsessed with UI animation, modular design, and Lighthouse performance scores above 95.
-
-EXPERIENCE:
-Front-End Specialist at Vitesse Web (2022 - Present)
-- Rebuilt client portal using Vite, Tailwind CSS, and React Router with 60% faster compilation.
-- Implemented accessible keyboard navigation compliant with European accessibility directives.
-
-EDUCATION:
-Diplôme d'Ingénieur en Informatique - EPITA Paris (2022)`,
-    },
-    {
-      name: 'Tariq Al-Mansoor',
-      email: 'tariq.mansoor@aipioneer.ai',
-      phone: '+971-4-312-8899',
-      experienceYears: 5,
-      skills: 'Python, Claude API, OpenAI, Prompt Engineering, LangChain, PyTorch',
-      educationLevel: 'PhD',
-      cvText: `Tariq Al-Mansoor, PhD
-Address: Dubai Internet City, Building 3, Dubai, UAE
-Email: tariq.mansoor@aipioneer.ai | Phone: +971-4-312-8899
-
-SUMMARY:
-Applied AI Researcher & LLM Engineer. Expertise in prompt engineering optimization, output schema adherence via JSON and Zod, and data anonymization pipelines.
-
-EXPERIENCE:
-Lead AI Engineer at NeuralCraft (2022 - Present)
-- Integrated Anthropic Claude API for automated contract summarization and compliance audits.
-- Implemented zero-data retention PII scrubbing middleware protecting customer data privacy.
-
-EDUCATION:
-PhD in Artificial Intelligence - University of Edinburgh (2021)`,
-    },
-  ];
-
-  // Generate 6 additional diverse candidates with Faker
-  for (let i = 0; i < 6; i++) {
-    const firstName = faker.person.firstName();
-    const lastName = faker.person.lastName();
-    const fullName = `${firstName} ${lastName}`;
-    const email = faker.internet.email({ firstName, lastName }).toLowerCase();
-    const phone = faker.phone.number();
-    const expYears = faker.number.int({ min: 1, max: 12 });
-    const education = faker.helpers.arrayElement([
-      "Bachelor's Degree",
-      "Master's Degree",
-      'Engineering Diploma',
-      'PhD',
-    ]);
-    const skillList = faker.helpers
-      .arrayElements(
-        [
-          'React',
-          'TypeScript',
-          'Node.js',
-          'Python',
-          'AWS',
-          'Docker',
-          'PostgreSQL',
-          'Tailwind CSS',
-          'GraphQL',
-          'Kubernetes',
-          'Redis',
-          'Git',
-        ],
-        5
-      )
-      .join(', ');
-
-    const address = faker.location.streetAddress({ useFullAddress: true });
-    const city = faker.location.city();
-    const country = faker.location.country();
-
-    const cvText = `${fullName}
-Address: ${address}, ${city}, ${country}
-Email: ${email} | Phone: ${phone}
-
-PROFESSIONAL BACKGROUND:
-Software engineering professional with ${expYears} years of experience specializing in ${skillList}.
-Track record of delivering scalable web platforms, adhering to agile methodologies, and collaborating with cross-functional teams.
+${c.role} with ${c.experienceYears} years of hands-on experience specializing in ${c.skills}.
 
 KEY COMPETENCIES:
-${skillList}
+${c.skills}
 
 EDUCATION:
-${education} in Computer Science - University of ${city} (${2024 - expYears})`;
+${c.educationLevel}`;
 
-    candidateProfiles.push({
-      name: fullName,
-      email,
-      phone,
-      experienceYears: expYears,
-      skills: skillList,
-      educationLevel: education,
-      cvText,
+async function main() {
+  console.log('🌱 TalentFlow seed (idempotent, non destructif) — démarrage...');
+
+  // 1. Utilisateurs de démo (création uniquement si absents ; jamais modifiés)
+  for (const u of DEMO_USERS) {
+    const existing = await prisma.user.findUnique({ where: { email: u.email } });
+    if (existing) {
+      console.log(`👤 Utilisateur déjà présent (inchangé) : ${u.email} [${existing.role}]`);
+      continue;
+    }
+    const passwordHash = await bcrypt.hash(u.password, 10);
+    await prisma.user.create({
+      data: { name: u.name, email: u.email, password: passwordHash, role: u.role },
     });
+    console.log(`👤 Utilisateur créé : ${u.email} [${u.role}]`);
   }
 
-  const createdCandidates = [];
-  for (const candData of candidateProfiles) {
-    const cand = await prisma.candidate.create({ data: candData });
-    createdCandidates.push(cand);
+  // 2. Offres (déduplication par titre)
+  const jobIdByTitle = {};
+  for (const def of JOB_DEFS) {
+    let job = await prisma.job.findFirst({ where: { title: def.title } });
+    if (!job) {
+      job = await prisma.job.create({ data: def });
+      console.log(`💼 Offre créée : ${def.title}`);
+    } else {
+      console.log(`💼 Offre déjà présente (inchangée) : ${def.title}`);
+    }
+    jobIdByTitle[def.title] = job.id;
   }
-  console.log(`👥 Seeded ${createdCandidates.length} realistic Candidate Profiles.`);
 
-  // 4. Seed Applications across the 5 Kanban stages
-  const pipelineDistribution = [
-    { status: 'NEW', notes: 'Inbound application via careers portal. Resume uploaded.' },
-    { status: 'NEW', notes: 'Employee referral from senior engineering team.' },
-    { status: 'NEW', notes: 'Direct outreach on LinkedIn. Candidate expressed strong interest.' },
-    { status: 'SCREENING', notes: 'Passed initial recruiter screening call. Verified salary expectations.' },
-    { status: 'SCREENING', notes: 'AI Executive Summary generated. Solid skills alignment detected.' },
-    { status: 'SCREENING', notes: 'Reviewing portfolio and code repositories on GitHub.' },
-    { status: 'SCREENING', notes: 'Scheduled 30-min technical phone screen for tomorrow.' },
-    { status: 'INTERVIEW', notes: 'Technical deep-dive interview completed. Strong system design score.' },
-    { status: 'INTERVIEW', notes: '5 tailored AI interview questions evaluated with positive remarks.' },
-    { status: 'INTERVIEW', notes: 'Architecture interview passed with flying colors. Cultural interview scheduled.' },
-    { status: 'INTERVIEW', notes: 'Live coding exercise performed well. Clean modular structure.' },
-    { status: 'OFFER', notes: 'Formal job offer extended at $145,000 + equity. Awaiting sign-off.' },
-    { status: 'OFFER', notes: 'Executive approval granted. Offer letter sent via DocuSign.' },
-    { status: 'OFFER', notes: 'Candidate accepted verbal offer! Background check in progress.' },
-    { status: 'REJECTED', notes: 'Insufficient years of production experience for senior band.' },
-    { status: 'REJECTED', notes: 'Candidate declined due to location preference.' },
-    { status: 'REJECTED', notes: 'Position closed internally after team reallocation.' },
-  ];
-
-  let appCount = 0;
-  for (let i = 0; i < pipelineDistribution.length; i++) {
-    const candIndex = i % createdCandidates.length;
-    const jobIndex = (i * 2) % createdJobs.length;
-
-    const candidate = createdCandidates[candIndex];
-    const job = createdJobs[jobIndex];
-    const item = pipelineDistribution[i];
-
-    // Ensure uniqueness
-    const exists = await prisma.application.findUnique({
-      where: {
-        candidateId_jobId: {
-          candidateId: candidate.id,
-          jobId: job.id,
-        },
-      },
-    });
-
-    if (!exists) {
-      await prisma.application.create({
+  // 3. Candidats (déduplication par email)
+  const candidateIdByEmail = {};
+  for (const c of CANDIDATE_DEFS) {
+    let cand = await prisma.candidate.findUnique({ where: { email: c.email } });
+    if (!cand) {
+      cand = await prisma.candidate.create({
         data: {
-          candidateId: candidate.id,
-          jobId: job.id,
-          status: item.status,
-          notes: item.notes,
+          name: c.name,
+          email: c.email,
+          phone: c.phone,
+          experienceYears: c.experienceYears,
+          skills: c.skills,
+          educationLevel: c.educationLevel,
+          cvText: buildCvText(c),
         },
       });
-      appCount++;
+      console.log(`👥 Candidat créé : ${c.name}`);
+    } else {
+      console.log(`👥 Candidat déjà présent (inchangé) : ${c.name}`);
+    }
+    candidateIdByEmail[c.email] = cand.id;
+  }
+
+  // 4. Candidatures (30) — 3 candidats distincts par offre, statuts variés.
+  //    Déduplication via la contrainte unique (candidateId, jobId).
+  const createdJobTitles = Object.keys(jobIdByTitle);
+  let appCreated = 0;
+  let appSkipped = 0;
+  let planIndex = 0;
+
+  for (let jobIdx = 0; jobIdx < createdJobTitles.length; jobIdx++) {
+    const jobTitle = createdJobTitles[jobIdx];
+    const jobId = jobIdByTitle[jobTitle];
+
+    for (let k = 0; k < 3; k++) {
+      const candidate = CANDIDATE_DEFS[(jobIdx * 3 + k * 7) % CANDIDATE_DEFS.length];
+      const candidateId = candidateIdByEmail[candidate.email];
+      const status = APPLICATION_STATUSES[planIndex % APPLICATION_STATUSES.length];
+      planIndex++;
+
+      const exists = await prisma.application.findUnique({
+        where: { candidateId_jobId: { candidateId, jobId } },
+      });
+
+      if (exists) {
+        appSkipped++;
+        continue;
+      }
+
+      await prisma.application.create({
+        data: { candidateId, jobId, status, notes: STATUS_NOTES[status] },
+      });
+      appCreated++;
     }
   }
 
-  console.log(`📋 Seeded ${appCount} Applications mapped across the 5 Kanban stages:`);
-  console.log(`   - NEW:        3 applications`);
-  console.log(`   - SCREENING:  4 applications`);
-  console.log(`   - INTERVIEW:  4 applications`);
-  console.log(`   - OFFER:      3 applications`);
-  console.log(`   - REJECTED:   3 applications`);
+  console.log(`📋 Candidatures : ${appCreated} créées, ${appSkipped} déjà présentes.`);
 
-  console.log('\n✨ Database seeding completed successfully! Ready for live demonstration.\n');
+  const counts = {
+    users: await prisma.user.count(),
+    jobs: await prisma.job.count(),
+    candidates: await prisma.candidate.count(),
+    applications: await prisma.application.count(),
+  };
+  console.log('📊 Totaux actuels:', counts);
+  console.log('\n✨ Seed terminé sans aucune suppression de données.\n');
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Seeding failed with error:', e);
+    console.error('❌ Seed échoué :', e);
     process.exit(1);
   })
   .finally(async () => {

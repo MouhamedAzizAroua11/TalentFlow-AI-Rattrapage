@@ -1,16 +1,31 @@
-const Anthropic = require('@anthropic-ai/sdk');
-const { ZodError } = require('zod');
+/**
+ * ====================================================
+ * TalentFlow AI Client - Groq (API compatible OpenAI)
+ * server/src/ai/groqClient.js
+ *
+ * Point d'entrée UNIQUE pour tous les appels IA de TalentFlow.
+ * Fournisseur : Groq (https://api.groq.com/openai/v1) via le SDK `openai`.
+ * Remplace l'ancien client Anthropic (server/src/ai/claudeClient.js).
+ *
+ * Règles du projet conservées :
+ *   - R2 : validation Zod de la sortie + 1 seul retry si JSON invalide.
+ *   - R3 : timeout 15s (AbortController) + gestion 429 / 401 / réseau.
+ *   - R4 : prompts versionnés inchangés (src/ai/prompts).
+ * ====================================================
+ */
+const OpenAI = require('openai');
 
-const DEFAULT_MODEL = process.env.AI_MODEL || 'claude-3-5-sonnet-20241022';
-const TIMEOUT_MS = parseInt(process.env.AI_TIMEOUT_MS) || 15000;
+const GROQ_BASE_URL = process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1';
+const DEFAULT_MODEL = process.env.AI_MODEL || 'openai/gpt-oss-120b';
+const TIMEOUT_MS = parseInt(process.env.AI_TIMEOUT_MS, 10) || 15000;
 
 /**
- * Extracts and cleans JSON string from LLM completion text
+ * Extracts and cleans JSON string from LLM completion text.
  */
 const cleanJsonString = (raw) => {
   if (!raw) return '';
   let cleaned = raw.trim();
-  // Strip markdown codeblocks ```json ... ``` if model accidentally wrapped it
+  // Strip markdown codeblocks ```json ... ``` if the model accidentally wrapped it
   if (cleaned.startsWith('```json')) {
     cleaned = cleaned.replace(/^```json\s*/, '').replace(/\s*```$/, '');
   } else if (cleaned.startsWith('```')) {
@@ -20,7 +35,7 @@ const cleanJsonString = (raw) => {
 };
 
 /**
- * Dynamic fallback generator for development/demo when no real Anthropic key is active.
+ * Deterministic fallback generator for development/demo when no real Groq key is active.
  * Extracts the candidate's actual qualifications from promptText to produce unique,
  * personalized assessments tailored to the specific candidate and job.
  */
@@ -236,11 +251,124 @@ const generateSimulatedResponse = (feature, promptText = '') => {
     };
   }
 
+  if (feature === 'job_offer_generation') {
+    // Analyse uniquement la requête libre du recruteur (balises <recruiter_request>),
+    // afin de produire une offre déterministe et cohérente.
+    const reqMatch =
+      promptText.match(/<recruiter_request>\s*([\s\S]*?)\s*<\/recruiter_request>/i) ||
+      promptText.match(/RECRUITER REQUEST:\s*"([\s\S]*?)"/i);
+    const reqText = reqMatch ? reqMatch[1] : promptText;
+    const offerLower = reqText.toLowerCase();
+
+    // 1) Titre du poste
+    const titleRules = [
+      { kw: ['full stack', 'fullstack', 'full-stack'], title: 'Full Stack Developer' },
+      { kw: ['angular'], title: 'Angular Developer' },
+      { kw: ['spring boot', 'spring'], title: 'Java Spring Boot Developer' },
+      { kw: ['react'], title: 'React Developer' },
+      { kw: ['devops', 'ci/cd'], title: 'DevOps Engineer' },
+      { kw: ['data analyst', 'data analysis'], title: 'Data Analyst' },
+      { kw: ['ui/ux', 'ux designer', 'ui designer'], title: 'UI/UX Designer' },
+      { kw: ['flutter'], title: 'Mobile Flutter Developer' },
+      { kw: ['cyber', 'sécurité', 'securite', 'security'], title: 'Cybersecurity Engineer' },
+      { kw: ['tester', 'testeur', 'qa '], title: 'Software Tester' },
+    ];
+    let offerTitle = null;
+    for (const rule of titleRules) {
+      if (rule.kw.some((k) => offerLower.includes(k))) {
+        offerTitle = rule.title;
+        break;
+      }
+    }
+    if (!offerTitle) {
+      const roleMatch = reqText.match(/\b(developer|engineer|designer|analyst|architect|manager|consultant)\b/i);
+      offerTitle = roleMatch
+        ? `${roleMatch[1][0].toUpperCase()}${roleMatch[1].slice(1).toLowerCase()}`
+        : 'Software Engineer';
+    }
+
+    // 2) Compétences détectées dans la requête
+    const KNOWN_SKILLS = [
+      'Angular', 'Spring Boot', 'Java', 'MySQL', 'React', 'Node.js', 'TypeScript', 'JavaScript',
+      'Python', 'PostgreSQL', 'MongoDB', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'GCP',
+      'Flutter', 'Dart', 'Kotlin', 'Swift', 'Vue.js', 'Next.js', 'Express', 'NestJS',
+      'GraphQL', 'REST', 'SQL', 'Redis', 'Git', 'CI/CD', 'Terraform', 'Linux',
+      'Figma', 'Tailwind CSS', 'HTML', 'CSS', 'Hibernate', 'Microservices', 'Snowflake',
+      'Spark', 'Airflow', 'Tableau', 'Power BI', 'Pandas', 'TensorFlow', 'PyTorch',
+      'Selenium', 'Cypress', 'Jest', 'JUnit', 'Penetration Testing', 'SIEM', 'ISO 27001',
+    ];
+    const detectedSkills = KNOWN_SKILLS.filter((s) => offerLower.includes(s.toLowerCase()));
+    const offerSkills = detectedSkills.length
+      ? Array.from(new Set(detectedSkills))
+      : ['Communication', 'Problem Solving', 'Teamwork'];
+
+    // 3) Expérience requise
+    const expReqMatch = offerLower.match(/(\d+)\s*\+?\s*(?:ans|an|years?|year)/);
+    const offerYears = expReqMatch ? parseInt(expReqMatch[1], 10) : null;
+    const offerExperienceLevel = offerYears ? `${offerYears}+ years` : 'Mid-level (2-4 years)';
+
+    // 4) Lieu
+    const cityMap = [
+      { kw: ['tunis'], value: 'Tunis, Tunisia' },
+      { kw: ['paris'], value: 'Paris, France' },
+      { kw: ['london', 'londres'], value: 'London, UK' },
+      { kw: ['berlin'], value: 'Berlin, Germany' },
+      { kw: ['remote', 'télétravail', 'teletravail', 'distance'], value: 'Remote' },
+    ];
+    const cityHit = cityMap.find((c) => c.kw.some((k) => offerLower.includes(k)));
+    const offerLocation = cityHit ? cityHit.value : 'Remote';
+
+    // 5) Type de contrat
+    const offerEmploymentType = offerLower.includes('stage') || offerLower.includes('intern')
+      ? 'Internship'
+      : offerLower.includes('freelance')
+        ? 'Freelance'
+        : offerLower.includes('part-time') || offerLower.includes('temps partiel')
+          ? 'Part-time'
+          : offerLower.includes('contract') || offerLower.includes('cdd')
+            ? 'Contract'
+            : 'Full-time';
+
+    // 6) Niveau d'études
+    const offerEducation = offerLower.includes('phd') || offerLower.includes('doctorat')
+      ? 'PhD in a relevant field'
+      : offerLower.includes('master')
+        ? "Master's degree in Computer Science or equivalent"
+        : offerLower.includes('ingénieur') || offerLower.includes('ingenieur')
+          ? 'Engineering degree (Bac+5) or equivalent'
+          : offerLower.includes('licence') || offerLower.includes('bachelor')
+            ? "Bachelor's degree in Computer Science or equivalent"
+            : "Bachelor's degree in Computer Science or equivalent";
+
+    const topSkillText = offerSkills.slice(0, 3).join(', ');
+
+    return {
+      title: offerTitle,
+      description: `We are looking for a ${offerTitle} to join our team${
+        offerYears ? ` with at least ${offerYears} year(s) of experience` : ''
+      }. You will work with ${topSkillText} and contribute to the delivery of high-quality, reliable software.`,
+      responsibilities: [
+        `Design, develop and maintain features as a ${offerTitle} using ${topSkillText}.`,
+        'Collaborate with product managers, designers and engineers within an agile team.',
+        'Write clean, tested and well-documented code following best practices.',
+        'Participate in code reviews and continuously improve code quality.',
+        'Troubleshoot, debug and upgrade existing systems.',
+      ],
+      requiredSkills: offerSkills,
+      experienceLevel: offerExperienceLevel,
+      educationRequirements: offerEducation,
+      candidateProfile: `A proactive, detail-oriented ${offerTitle} with solid hands-on experience in ${topSkillText}. A strong team player, eager to learn, and committed to delivering reliable, well-tested software.`,
+      employmentType: offerEmploymentType,
+      location: offerLocation,
+    };
+  }
+
   throw new Error(`Unknown feature for simulation: ${feature}`);
 };
 
 /**
- * Execute Claude completion with AbortController 15s timeout and Rule R2 1-time retry
+ * Execute a Groq chat completion with 15s AbortController timeout (R3) and a single
+ * retry on invalid JSON (R2).
  *
  * @param {object} params
  * @param {string} params.systemPrompt
@@ -251,7 +379,7 @@ const generateSimulatedResponse = (feature, promptText = '') => {
  * @param {number} [params.maxTokens=1000]
  * @returns {Promise<any>} Validated JSON response object
  */
-const executeClaudeCompletion = async ({
+const executeGroqCompletion = async ({
   systemPrompt,
   userPrompt,
   outputSchema,
@@ -259,30 +387,34 @@ const executeClaudeCompletion = async ({
   temperature = 0.2,
   maxTokens = 1000,
 }) => {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GROQ_API_KEY;
 
   // Rule R3: Detect missing API key
-  const isKeyMissing = !apiKey || apiKey === 'your_anthropic_api_key_here';
+  const isKeyMissing = !apiKey || apiKey === 'your_groq_api_key_here';
   const isMockKey = apiKey === 'mock-key-development';
 
   if (isKeyMissing) {
-    const error = new Error('Anthropic API key is not configured. Please configure ANTHROPIC_API_KEY in server/.env.');
+    const error = new Error('Groq API key is not configured. Please configure GROQ_API_KEY in server/.env.');
     error.code = 'AI_CONFIG_ERROR';
     error.statusCode = 503;
     throw error;
   }
 
-  // If running in development with mock key, return validated simulated response
+  // Development/test: return a validated, deterministic simulated response (no network call)
   if (isMockKey) {
     console.log(`[AI DEV SIMULATION] Generating deterministic schema-validated response for ${featureName}`);
     const simulated = generateSimulatedResponse(featureName, userPrompt);
     return outputSchema.parse(simulated);
   }
 
-  const client = new Anthropic({ apiKey });
+  const client = new OpenAI({
+    apiKey,
+    baseURL: GROQ_BASE_URL,
+    maxRetries: 0,
+  });
   const modelName = process.env.AI_MODEL || DEFAULT_MODEL;
 
-  // Function to call Claude with 15s AbortController timeout (Rule R3)
+  // Call Groq with a 15s AbortController timeout (Rule R3)
   const callWithTimeout = async (userContent) => {
     const controller = new AbortController();
     const timeoutHandle = setTimeout(() => {
@@ -290,13 +422,15 @@ const executeClaudeCompletion = async ({
     }, TIMEOUT_MS);
 
     try {
-      const response = await client.messages.create(
+      const response = await client.chat.completions.create(
         {
           model: modelName,
-          max_tokens: maxTokens,
+          max_completion_tokens: maxTokens,
           temperature,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: userContent }],
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userContent },
+          ],
         },
         { signal: controller.signal }
       );
@@ -305,62 +439,58 @@ const executeClaudeCompletion = async ({
     } catch (err) {
       clearTimeout(timeoutHandle);
 
-      if (err.name === 'AbortError' || controller.signal.aborted) {
+      if (err.name === 'AbortError' || err.name === 'APIUserAbortError' || controller.signal.aborted) {
         const timeoutError = new Error(`AI request timed out after ${TIMEOUT_MS / 1000} seconds.`);
         timeoutError.code = 'AI_TIMEOUT';
         timeoutError.statusCode = 504;
         throw timeoutError;
       }
 
-      if (err.status === 429) {
-        const rateLimitError = new Error('Anthropic API rate limit or quota exceeded. Please try again shortly.');
+      const status = err.status || (err.response && err.response.status);
+
+      if (status === 429) {
+        const rateLimitError = new Error('Groq API rate limit or quota exceeded. Please try again shortly.');
         rateLimitError.code = 'AI_QUOTA_EXCEEDED';
         rateLimitError.statusCode = 429;
         throw rateLimitError;
       }
 
-      if (err.status === 401) {
-        const authError = new Error('Invalid Anthropic API key provided in server configuration.');
+      if (status === 401 || status === 403) {
+        const authError = new Error('Invalid Groq API key provided in server configuration.');
         authError.code = 'AI_CONFIG_ERROR';
         authError.statusCode = 502;
         throw authError;
       }
 
-      const networkError = new Error(err.message || 'Anthropic API communication failure.');
+      const networkError = new Error(err.message || 'Groq API communication failure.');
       networkError.code = 'AI_NETWORK_ERROR';
       networkError.statusCode = 502;
       throw networkError;
     }
   };
 
-  // Attempt 1: Call Claude API
+  // Attempt 1: Call Groq API
   let rawText = '';
-  try {
-    const completion = await callWithTimeout(userPrompt);
-    rawText = completion.content[0]?.text || '';
-  } catch (err) {
-    throw err;
-  }
+  const completion = await callWithTimeout(userPrompt);
+  rawText = completion.choices?.[0]?.message?.content || '';
 
-  // Rule R2: Parse and validate with Zod; Retry ONCE on invalid JSON
+  // Rule R2: Parse and validate with Zod; retry ONCE on invalid JSON
   try {
     const cleaned = cleanJsonString(rawText);
     const parsed = JSON.parse(cleaned);
-    const validated = outputSchema.parse(parsed);
-    return validated;
+    return outputSchema.parse(parsed);
   } catch (initialError) {
     console.warn(`[RULE R2 RETRY] Attempt 1 produced invalid JSON output. Retrying once... Error: ${initialError.message}`);
 
-    // Retry once with corrective prompt (Rule R2)
-    const correctivePrompt = `${userPrompt}\n\nIMPORTANT: Your previous output failed JSON validation: ${initialError.message}. You must reply STRICTLY with raw JSON complying with the requested schema.`;
+    // Retry once with a corrective prompt (Rule R2)
+    const correctivePrompt = `${userPrompt}\n\nIMPORTANT: Your previous output failed JSON validation: ${initialError.message}. Reply STRICTLY with raw JSON complying with the requested schema.`;
 
     try {
       const retryCompletion = await callWithTimeout(correctivePrompt);
-      const retryRawText = retryCompletion.content[0]?.text || '';
+      const retryRawText = retryCompletion.choices?.[0]?.message?.content || '';
       const retryCleaned = cleanJsonString(retryRawText);
       const retryParsed = JSON.parse(retryCleaned);
-      const retryValidated = outputSchema.parse(retryParsed);
-      return retryValidated;
+      return outputSchema.parse(retryParsed);
     } catch (retryError) {
       const finalError = new Error(
         `AI returned malformed or non-compliant output after retry: ${retryError.message}`
@@ -373,7 +503,7 @@ const executeClaudeCompletion = async ({
 };
 
 module.exports = {
-  executeClaudeCompletion,
+  executeGroqCompletion,
   cleanJsonString,
   generateSimulatedResponse,
 };

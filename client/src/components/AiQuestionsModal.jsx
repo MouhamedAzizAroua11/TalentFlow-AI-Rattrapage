@@ -250,7 +250,7 @@ const AiQuestionsModal = ({ isOpen, onClose, applicationId, candidate, job }) =>
                     </div>
 
                     <div>
-                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Claude LLM:</p>
+                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Groq LLM:</p>
                       <pre className="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-800 overflow-x-auto">
                         {JSON.stringify(
                           {

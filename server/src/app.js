@@ -8,6 +8,7 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const interviewAssistantRoutes = require('./routes/interviewAssistantRoutes');
 const careerAdvisorRoutes = require('./routes/careerAdvisorRoutes');
+const jobOfferRoutes = require('./routes/jobOfferRoutes');
 const { errorHandler, notFoundHandler } = require('./middleware/errorMiddleware');
 
 const app = express();
@@ -43,6 +44,7 @@ app.use('/api/dashboard', dashboardRoutes);
 // pour éviter un double passage d'authentification.
 app.use('/api/ai/interview-assistant', interviewAssistantRoutes);
 app.use('/api/ai/career-advisor', careerAdvisorRoutes);
+app.use('/api/ai/job-offer', jobOfferRoutes);
 app.use('/api/ai', aiRoutes);
 
 // 404 Handler for undefined routes

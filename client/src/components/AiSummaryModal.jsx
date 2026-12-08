@@ -80,7 +80,7 @@ const AiSummaryModal = ({ isOpen, onClose, candidate }) => {
               Generating Executive Summary...
             </h4>
             <p className="mt-1 text-xs text-slate-500 max-w-sm">
-              Anonymizing candidate PII and querying Claude AI with versioned prompt templates.
+              Anonymizing candidate PII and querying Groq AI with versioned prompt templates.
             </p>
           </div>
         )}
@@ -177,7 +177,7 @@ const AiSummaryModal = ({ isOpen, onClose, candidate }) => {
                     </div>
 
                     <div>
-                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Claude LLM:</p>
+                      <p className="font-bold text-slate-700 mb-1">Payload Sent to Groq LLM:</p>
                       <pre className="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-800 overflow-x-auto">
                         {JSON.stringify(
                           {

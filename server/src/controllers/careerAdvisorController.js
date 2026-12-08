@@ -12,7 +12,7 @@
  */
 const prisma = require('../utils/prisma');
 const { anonymizeCandidate } = require('../ai/anonymize');
-const { executeClaudeCompletion } = require('../ai/claudeClient');
+const { executeGroqCompletion } = require('../ai/groqClient');
 const careerAdvisorPromptV1 = require('../ai/prompts/careerAdvisorPrompt.v1');
 const {
   careerAdvisorResponseSchema,
@@ -138,7 +138,7 @@ const analyzeCareer = async (req, res, next) => {
 
     const userPrompt = careerAdvisorPromptV1.buildUserPrompt(anonymized, jobs, { targetRole });
 
-    const result = await executeClaudeCompletion({
+    const result = await executeGroqCompletion({
       systemPrompt: careerAdvisorPromptV1.systemPrompt,
       userPrompt,
       outputSchema: careerAdvisorResponseSchema,
